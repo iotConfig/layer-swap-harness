@@ -1,0 +1,706 @@
+{
+ "id": "3d58bd43-717a-4fb5-8eab-f9c0ee795734",
+ "revision": 0,
+ "last_node_id": 8,
+ "last_link_id": 7,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "LoadImage",
+   "pos": [
+    40,
+    60
+   ],
+   "size": [
+    282.798828125,
+    314
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "image",
+     "name": "image",
+     "type": "COMBO",
+     "widget": {
+      "name": "image"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "choose file to upload",
+     "name": "upload",
+     "type": "IMAGEUPLOAD",
+     "widget": {
+      "name": "upload"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "IMAGE",
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      2
+     ]
+    },
+    {
+     "localized_name": "MASK",
+     "name": "MASK",
+     "type": "MASK",
+     "links": null
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadImage"
+   },
+   "widgets_values": [
+    "character.png",
+    "image"
+   ],
+   "widgets_values_named": {
+    "image": "character.png",
+    "upload": "image"
+   }
+  },
+  {
+   "id": 2,
+   "type": "LoadVideo",
+   "pos": [
+    40,
+    470
+   ],
+   "size": [
+    282.798828125,
+    564.1846354166667
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "file",
+     "name": "file",
+     "type": "COMBO",
+     "widget": {
+      "name": "file"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "choose file to upload",
+     "name": "upload",
+     "type": "IMAGEUPLOAD",
+     "widget": {
+      "name": "upload"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "VIDEO",
+     "name": "VIDEO",
+     "type": "VIDEO",
+     "links": [
+      1
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadVideo"
+   },
+   "widgets_values": [
+    "driving.mp4",
+    "image"
+   ],
+   "widgets_values_named": {
+    "file": "driving.mp4",
+    "upload": "image"
+   }
+  },
+  {
+   "id": 3,
+   "type": "GetVideoComponents",
+   "pos": [
+    400,
+    470
+   ],
+   "size": [
+    193.530859375,
+    106
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "video",
+     "name": "video",
+     "type": "VIDEO",
+     "link": 1
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "images",
+     "name": "images",
+     "type": "IMAGE",
+     "links": [
+      3
+     ]
+    },
+    {
+     "localized_name": "audio",
+     "name": "audio",
+     "type": "AUDIO",
+     "links": [
+      6
+     ]
+    },
+    {
+     "localized_name": "fps",
+     "name": "fps",
+     "type": "FLOAT",
+     "links": null
+    },
+    {
+     "localized_name": "bit_depth",
+     "name": "bit_depth",
+     "type": "COMBO",
+     "links": null
+    },
+    {
+     "localized_name": "color_space",
+     "name": "color_space",
+     "type": "COMBO",
+     "links": null
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "GetVideoComponents"
+   }
+  },
+  {
+   "id": 5,
+   "type": "LayerSwapSettings",
+   "pos": [
+    400,
+    60
+   ],
+   "size": [
+    270,
+    178
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "max_swap_gb",
+     "name": "max_swap_gb",
+     "type": "FLOAT",
+     "widget": {
+      "name": "max_swap_gb"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "prefetch",
+     "name": "prefetch",
+     "type": "INT",
+     "widget": {
+      "name": "prefetch"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "kv_on_disk",
+     "name": "kv_on_disk",
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "kv_on_disk"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "attention_mb",
+     "name": "attention_mb",
+     "type": "FLOAT",
+     "widget": {
+      "name": "attention_mb"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "models_dir",
+     "name": "models_dir",
+     "type": "STRING",
+     "widget": {
+      "name": "models_dir"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "python",
+     "name": "python",
+     "type": "STRING",
+     "widget": {
+      "name": "python"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "settings",
+     "name": "settings",
+     "type": "LSH_SETTINGS",
+     "links": [
+      4
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LayerSwapSettings"
+   },
+   "widgets_values": [
+    10,
+    1,
+    true,
+    700,
+    "",
+    ""
+   ],
+   "widgets_values_named": {
+    "max_swap_gb": 10,
+    "prefetch": 1,
+    "kv_on_disk": true,
+    "attention_mb": 700,
+    "models_dir": "",
+    "python": ""
+   }
+  },
+  {
+   "id": 6,
+   "type": "LayerSwapAnimate",
+   "pos": [
+    760,
+    60
+   ],
+   "size": [
+    400,
+    374
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "image",
+     "name": "image",
+     "type": "IMAGE",
+     "link": 2
+    },
+    {
+     "localized_name": "driving_video",
+     "name": "driving_video",
+     "type": "IMAGE",
+     "link": 3
+    },
+    {
+     "localized_name": "settings",
+     "name": "settings",
+     "shape": 7,
+     "type": "LSH_SETTINGS",
+     "link": 4
+    },
+    {
+     "localized_name": "model",
+     "name": "model",
+     "type": "COMBO",
+     "widget": {
+      "name": "model"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "prompt",
+     "name": "prompt",
+     "type": "STRING",
+     "widget": {
+      "name": "prompt"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "width",
+     "name": "width",
+     "type": "INT",
+     "widget": {
+      "name": "width"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "height",
+     "name": "height",
+     "type": "INT",
+     "widget": {
+      "name": "height"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "segment_frames",
+     "name": "segment_frames",
+     "type": "INT",
+     "widget": {
+      "name": "segment_frames"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "steps",
+     "name": "steps",
+     "type": "INT",
+     "widget": {
+      "name": "steps"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "guidance",
+     "name": "guidance",
+     "type": "FLOAT",
+     "widget": {
+      "name": "guidance"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "seed",
+     "name": "seed",
+     "type": "INT",
+     "widget": {
+      "name": "seed"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "negative_prompt",
+     "name": "negative_prompt",
+     "shape": 7,
+     "type": "STRING",
+     "widget": {
+      "name": "negative_prompt"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "frames",
+     "name": "frames",
+     "type": "IMAGE",
+     "links": [
+      5
+     ]
+    },
+    {
+     "localized_name": "run_folder",
+     "name": "run_folder",
+     "type": "STRING",
+     "links": null
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LayerSwapAnimate"
+   },
+   "widgets_values": [
+    "Wan2.2-Animate-2-14B-Distilled-Diffusers",
+    "A man dancing in an empty room",
+    480,
+    832,
+    17,
+    0,
+    0,
+    42,
+    "randomize",
+    ""
+   ],
+   "widgets_values_named": {
+    "model": "Wan2.2-Animate-2-14B-Distilled-Diffusers",
+    "prompt": "A man dancing in an empty room",
+    "width": 480,
+    "height": 832,
+    "segment_frames": 17,
+    "steps": 0,
+    "guidance": 0,
+    "seed": 42,
+    "control_after_generate": "randomize",
+    "negative_prompt": ""
+   }
+  },
+  {
+   "id": 7,
+   "type": "CreateVideo",
+   "pos": [
+    1230,
+    60
+   ],
+   "size": [
+    284.158203125,
+    174
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "images",
+     "name": "images",
+     "type": "IMAGE",
+     "link": 5
+    },
+    {
+     "localized_name": "audio",
+     "name": "audio",
+     "shape": 7,
+     "type": "AUDIO",
+     "link": 6
+    },
+    {
+     "localized_name": "fps",
+     "name": "fps",
+     "type": "FLOAT",
+     "widget": {
+      "name": "fps"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "bit_depth",
+     "name": "bit_depth",
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "bit_depth"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "color_space",
+     "name": "color_space",
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "color_space"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "chroma_subsampling",
+     "name": "chroma_subsampling",
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "chroma_subsampling"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "codec",
+     "name": "codec",
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "codec"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "VIDEO",
+     "name": "VIDEO",
+     "type": "VIDEO",
+     "links": [
+      7
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "CreateVideo"
+   },
+   "widgets_values": [
+    24,
+    "auto",
+    "sRGB",
+    "auto",
+    "none"
+   ],
+   "widgets_values_named": {
+    "fps": 24,
+    "bit_depth": "auto",
+    "color_space": "sRGB",
+    "chroma_subsampling": "auto",
+    "codec": "none"
+   }
+  },
+  {
+   "id": 8,
+   "type": "SaveVideo",
+   "pos": [
+    1230,
+    330
+   ],
+   "size": [
+    270,
+    106
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "video",
+     "name": "video",
+     "type": "VIDEO",
+     "link": 7
+    },
+    {
+     "localized_name": "filename_prefix",
+     "name": "filename_prefix",
+     "type": "STRING",
+     "widget": {
+      "name": "filename_prefix"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "format",
+     "name": "format",
+     "type": "COMFY_DYNAMICCOMBO_V3",
+     "widget": {
+      "name": "format"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "codec",
+     "name": "format.codec",
+     "type": "COMFY_DYNAMICCOMBO_V3",
+     "widget": {
+      "name": "format.codec"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "codec",
+     "name": "codec",
+     "shape": 7,
+     "type": "COMFY_DYNAMICCOMBO_V3",
+     "widget": {
+      "name": "codec"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "video",
+     "name": "video",
+     "type": "VIDEO",
+     "links": null
+    }
+   ],
+   "properties": {},
+   "widgets_values": [
+    "video/layer-swap-animate",
+    "auto",
+    "auto",
+    "auto"
+   ],
+   "widgets_values_named": {
+    "filename_prefix": "video/layer-swap-animate",
+    "format": "auto",
+    "format.codec": "auto",
+    "codec": "auto"
+   }
+  }
+ ],
+ "links": [
+  [
+   1,
+   2,
+   0,
+   3,
+   0,
+   "VIDEO"
+  ],
+  [
+   2,
+   1,
+   0,
+   6,
+   0,
+   "IMAGE"
+  ],
+  [
+   3,
+   3,
+   0,
+   6,
+   1,
+   "IMAGE"
+  ],
+  [
+   4,
+   5,
+   0,
+   6,
+   2,
+   "LSH_SETTINGS"
+  ],
+  [
+   5,
+   6,
+   0,
+   7,
+   0,
+   "IMAGE"
+  ],
+  [
+   6,
+   3,
+   1,
+   7,
+   1,
+   "AUDIO"
+  ],
+  [
+   7,
+   7,
+   0,
+   8,
+   0,
+   "VIDEO"
+  ]
+ ],
+ "groups": [],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 0.7687084019879998,
+   "offset": [
+    84.88480645161289,
+    127.50424126344086
+   ]
+  }
+ },
+ "version": 0.4
+}

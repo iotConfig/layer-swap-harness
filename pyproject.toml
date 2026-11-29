@@ -1,0 +1,17 @@
+[project]
+name = "layer-swap-harness"
+version = "0.1.0"
+description = "Run LLMs larger than memory by swapping one layer at a time (MLX)"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["mlx>=0.20", "numpy"]
+
+[project.optional-dependencies]
+hf = ["tokenizers"]
+dev = ["pytest"]
+
+[project.scripts]
+lsh = "lsh.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
