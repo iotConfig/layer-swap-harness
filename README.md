@@ -44,6 +44,7 @@ This is an experiment with its measurements written down, not a fast tool.
 downloads no models.
 
 ```bash
+git clone https://github.com/iotConfig/layer-swap-harness && cd layer-swap-harness
 ./install.sh                # language models (MLX, Apple Silicon)
 ./install.sh --video        # and the video runners
 ./install.sh --video-only   # the video runners alone, e.g. on Linux with an NVIDIA card
