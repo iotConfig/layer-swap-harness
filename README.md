@@ -41,7 +41,16 @@ This is an experiment with its measurements written down, not a fast tool.
 ## Quick start
 
 `install.sh` creates `.venv`, installs what you ask for and runs the tests. It
-downloads no models.
+downloads no models. One line, in the same way as Homebrew's installer: it
+clones the repo into `./layer-swap-harness` and sets it up there.
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/iotConfig/layer-swap-harness/HEAD/install.sh)"
+```
+
+Options go after `--`, for example
+`/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/iotConfig/layer-swap-harness/HEAD/install.sh)" -- --video`.
+Or clone it yourself and run the script from the checkout:
 
 ```bash
 git clone https://github.com/iotConfig/layer-swap-harness && cd layer-swap-harness

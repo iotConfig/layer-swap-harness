@@ -1,24 +1,41 @@
 #!/usr/bin/env bash
-# Set up layer-swap-harness in a virtual environment.
+# Set up layer-swap-harness in a virtual environment. See usage() for the options.
 #
-#   ./install.sh                 language models (MLX, Apple Silicon)
-#   ./install.sh --video         the video runners as well (PyTorch + diffusers)
-#   ./install.sh --video-only    the video runners alone (any OS, e.g. Linux + NVIDIA)
-#   ./install.sh --comfyui DIR   the video runners, and link the nodes into the
-#                                ComfyUI in DIR (add --video for MLX as well)
-#   ./install.sh --no-tests      skip the test run at the end
+# Without a checkout, in the same way as Homebrew's installer:
 #
-# Run from outside a checkout (for example piped from curl) it clones the repo
-# into ./layer-swap-harness first. It downloads no models and installs nothing
-# into ComfyUI: the README says which script fetches which model, and how large
-# each one is.
+#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/iotConfig/layer-swap-harness/HEAD/install.sh)"
+#   /bin/bash -c "$(curl -fsSL .../install.sh)" -- --video     # options go after --
+#
+# it clones the repo into ./layer-swap-harness first (or reuses that folder, or
+# the checkout it is run in). It downloads no models and installs nothing into
+# ComfyUI: the README says which script fetches which model, and how large each
+# one is.
 set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/iotConfig/layer-swap-harness.git}"
 PYTHON="${PYTHON:-python3}"
 video_flag="" comfy_dir="" run_tests=1
 
-usage() { sed -n '2,16p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; }
+# Printed from here, not read back from "$0": under `bash -c "$(curl ...)"`
+# there is no script file to read, and $0 is just "bash" (or "--").
+usage() {
+  cat <<'EOF'
+Set up layer-swap-harness in a virtual environment (.venv).
+
+  install.sh                 language models (MLX, Apple Silicon)
+  install.sh --video         the video runners as well (PyTorch + diffusers)
+  install.sh --video-only    the video runners alone (any OS, e.g. Linux + NVIDIA)
+  install.sh --comfyui DIR   the video runners, and link the nodes into the
+                             ComfyUI in DIR (add --video for MLX as well)
+  install.sh --no-tests      skip the test run at the end
+
+From curl, options go after --:
+  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/iotConfig/layer-swap-harness/HEAD/install.sh)" -- --video
+
+Outside a checkout it clones the repo into ./layer-swap-harness first.
+It downloads no models.
+EOF
+}
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
@@ -58,10 +75,14 @@ if [ -n "$comfy_dir" ]; then
   link="$comfy_dir/custom_nodes/layer-swap-harness"
 fi
 
-# Find the checkout: the script's own folder, or clone one.
+# Find the checkout: the script's own folder, the current folder (the curl
+# one-liner run inside a checkout has no script file), or clone one.
 here=""
 if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+if { [ -z "$here" ] || [ ! -d "$here/lsh" ]; } && [ -d lsh ] && [ -f install.sh ]; then
+  here="$(pwd)"
 fi
 if [ -z "$here" ] || [ ! -d "$here/lsh" ]; then
   command -v git >/dev/null || die "git is needed to fetch the repository"
