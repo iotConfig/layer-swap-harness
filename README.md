@@ -12,10 +12,10 @@ There are two halves, and they share the idea but not the code:
   - `qwen3_5` — Qwen3.5 / Qwen3.8 text decoder (Gated-DeltaNet linear
     attention interleaved with gated full attention). The vision tower is
     ignored.
-- **Video models** — runners in `scripts/` for LTX-2.5, Wan 2.2 and Wan
-  Animate-2 on PyTorch, using diffusers' group offloading to keep the weights
-  in per-block files on disk. They run on an Apple GPU or an NVIDIA card, and
-  there are ComfyUI nodes for them.
+- **Video and image models** — runners in `scripts/` for LTX-2.5, Wan 2.2,
+  Wan Animate-2 and Qwen-Image-Edit-2511 on PyTorch, using diffusers' group
+  offloading to keep the weights in per-block files on disk. They run on an
+  Apple GPU or an NVIDIA card, and there are ComfyUI nodes for them.
 
 ## What to expect
 
@@ -101,6 +101,7 @@ Video models, on an Apple GPU or an NVIDIA card:
   [Wan 2.2](#wan-22-a14b-video-measured),
   [read-ahead](#read-ahead),
   [the full models](#the-full-models-not-only-the-distilled-ones),
+  [Qwen-Image-Edit-2511](#qwen-image-edit-2511-image-editing-not-yet-measured),
   [any other model](#a-model-nothing-here-was-written-for),
   [on an NVIDIA card](#on-an-nvidia-card-measured)
 
@@ -667,11 +668,73 @@ What went wrong on the way, for LTX:
   with the files in place, finished with swap falling. Not established which
   of the two it was.
 
+## Qwen-Image-Edit-2511, image editing (not yet measured)
+
+One to three input images and an instruction give one new image: "put the cat
+from picture 1 on the sofa in picture 2", "make it night", "change the text on
+the sign". `scripts/qwen_edit.py` runs it.
+
+```bash
+.venv/bin/python scripts/qwen_edit_download.py        # 57.7 GB from Qwen/Qwen-Image-Edit-2511; Apache-2.0, not gated
+.venv/bin/python scripts/run.py qwen-edit --image cat.png --image sofa.png \
+    --prompt "Put the cat from picture 1 on the sofa in picture 2" --out edited.png --prefetch 1
+.venv/bin/python scripts/run.py qwen-edit --image cat.png --prompt "..." --plan   # what goes where; reads nothing
+```
+
+The repo is a 40.9 GB transformer of 60 blocks, a 16.6 GB Qwen2.5-VL text
+encoder (it reads the images as well as the prompt) and a 0.25 GB VAE, all
+bfloat16. How they are placed:
+
+- **Transformer**: on disk, one 0.68 GB block at a time, the same groups and
+  files as the video runners, so `--prefetch` works.
+- **Text encoder**: on disk, one decoder layer at a time. Its vision tower,
+  embeddings and output head, about 3.4 GB, stay loaded while the prompt is
+  encoded, and are freed when the transformer starts.
+- **VAE**: whole, with tiling.
+- **Dtype**: everything loads in the dtype it is stored in. The pipeline
+  hands the VAE its images in the transformer's dtype, so a float32 VAE (as
+  `wan.py` uses) would not even run.
+
+The defaults are the model card's: 40 steps and true CFG 4 with a one-space
+negative prompt, which is two transformer passes a step. `--true-cfg 1`
+halves that. `--steps`, `--width`/`--height` (multiples of 16) and `--count`
+do what they say.
+
+Without `--width`/`--height`, the output takes the last image's shape at
+about one megapixel.
+
+**The input images set the memory, not only the output.** The pipeline
+encodes every input at about one megapixel, whatever the output size, and
+each becomes as many transformer tokens as a one-megapixel output: two inputs
+are three times the tokens of the output alone. `--reference-pixels` (default
+`1048576`, the pipeline's own) lowers that, and is the first thing to turn
+down on a small machine.
+
+**Not run on the real model.** The 57.7 GB were not downloaded for this.
+What is checked:
+
+- In the tests, a tiny random pipeline built from the real diffusers and
+  transformers classes is run through `qwen_edit.py` on this Mac's GPU. Run
+  whole, and with both big components in groups on disk, it gives the same
+  image to the pixel.
+- The tests also cover two inputs, true CFG on and off, `--count`, `--plan`,
+  and that `run.py qwen-edit` finds the folder.
+
+Not known: the time a step takes, peak memory at any size, or whether Apple's
+GPU gives a correct image at full scale.
+
+Found on the way: diffusers' block offloading would have put the text
+encoder's embedding table in the group that loads when its language model
+runs. But `Qwen2_5_VLModel` looks the prompt up in that table itself, before
+calling the language model, so on a GPU the first run stopped with "Passed
+CPU tensor to MPS op". That is why only the decoder layers go to disk, and
+the rest stays loaded until the prompt is encoded.
+
 ## One command for every model
 
 `scripts/run.py` picks the model folder and hands the rest of the command
-line, unchanged, to what runs it: `ltx25.py`, `wan.py` or `wan_animate.py`
-for the video models above, `python -m lsh generate` for a language model
+line, unchanged, to what runs it: `ltx25.py`, `wan.py`, `wan_animate.py` or
+`qwen_edit.py` for the models above, `python -m lsh generate` for a language model
 `lsh` reads, and `generic.py` for anything else (next section).
 
 ```bash
@@ -680,6 +743,7 @@ for the video models above, `python -m lsh generate` for a language model
 .venv/bin/python scripts/run.py wan     --prompt "..." --steps 8 --guidance 1 --prefetch 1
 .venv/bin/python scripts/run.py wan     --prompt "..." --image first.png --last-image last.png
 .venv/bin/python scripts/run.py animate --prompt "..." --image person.png --video dance.mp4 --kv-on-disk
+.venv/bin/python scripts/run.py qwen-edit --prompt "..." --image in.png --out edited.png
 .venv/bin/python scripts/run.py Qwen3.8-27B --prompt "..." --dtype float16 --budget-mb 6000 --think off
 .venv/bin/python scripts/run.py wan --help             # that model's own options
 .venv/bin/python scripts/run.py path/to/new-model --plan --prompt "..."   # a model nothing here knows
@@ -687,7 +751,7 @@ for the video models above, `python -m lsh generate` for a language model
 
 What a folder is follows from its contents: a `model_index.json` naming a
 diffusers pipeline, or a `config.json` beside `*.safetensors` for a language
-model. The names `ltx`, `wan` and `animate` are matched to a folder in
+model. The names `ltx`, `wan`, `animate` and `qwen-edit` are matched to a folder in
 `models/` by pipeline class; `wan` means the image-to-video repo when
 `--image` is given, and the bfloat16 copy wins over the float32 original. Any
 model can also be given as a folder, or as a folder's name inside `models/`,
@@ -771,7 +835,7 @@ What it cannot do, and "out of the box" does not cover:
 
 ## In ComfyUI
 
-`comfyui/` is a custom node pack. **Step by step, with screenshots and two
+`comfyui/` is a custom node pack. **Step by step, with screenshots and three
 workflows to open: [comfyui/README.md](comfyui/README.md).** In short, install
 the video runners and link the nodes into ComfyUI, then restart it:
 
@@ -779,13 +843,14 @@ the video runners and link the nodes into ComfyUI, then restart it:
 ./install.sh --comfyui /path/to/ComfyUI
 ```
 
-Three nodes, under **layer-swap**:
+Four nodes, under **layer-swap**:
 
 | node | takes | gives |
 |---|---|---|
 | Layer-Swap Animate (Wan Animate-2) | the character IMAGE, the driving frames as an IMAGE batch, prompt, size, segment length | frames (IMAGE), the run's folder |
 | Layer-Swap LTX-2.5 | prompt, size, frames, optionally a first and a last IMAGE | frames (IMAGE), sound (AUDIO), the run's folder |
-| Layer-Swap Settings | swap limit, read-ahead, key/value cache on disk, attention budget, models folder, Python | settings for the other two (optional) |
+| Layer-Swap Qwen-Image-Edit-2511 | one to three IMAGEs, an instruction, steps, true CFG, size, reference size | the edited image (IMAGE), the run's folder |
+| Layer-Swap Settings | swap limit, read-ahead, key/value cache on disk, attention budget, models folder, Python | settings for the others (optional) |
 
 The frames are ordinary ComfyUI images, so a Load Video goes in front and a
 Video Combine, an upscaler or an interpolator behind. `steps` and `guidance`

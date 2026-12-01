@@ -1,4 +1,4 @@
-# What the video runners (scripts/ltx25.py, wan.py, wan_animate.py, generic.py) import,
+# What the video and image runners (scripts/ltx25.py, wan.py, wan_animate.py, qwen_edit.py, generic.py) import,
 # at the versions every measurement in the README was made with (macOS, Apple GPU).
 # Installed and run on Linux with an RTX 4090 (README, "On an NVIDIA card"). diffusers is a development build: Animate-2 and
 # LTX-2.5 are not in a release.

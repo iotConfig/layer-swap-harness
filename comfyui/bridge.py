@@ -25,6 +25,7 @@ import threading
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # realpath: custom_nodes holds a symlink
 ANIMATE = ("WanAnimate2Pipeline",)
 LTX = ("LTX2Pipeline",)
+QWEN_EDIT = ("QwenImageEditPlusPipeline",)
 SETTINGS = {
     "max_swap_gb": 10.0,    # the run stops itself when swap grows by more than this
     "prefetch": 1,          # transformer blocks read ahead
@@ -155,13 +156,45 @@ def ltx_command(model, out, prompt, width, height, frames, fps, seed, full=False
     return line
 
 
+def qwen_edit_command(model, images, out, prompt, seed, steps=0, true_cfg=0.0, width=0, height=0,
+                      reference_size=1024, negative_prompt="", s=None, root=ROOT):
+    """images: one to three image files, picture 1, 2, 3 to the prompt. steps, true_cfg, width and
+    height 0 mean the runner's own (the model card's 40 steps and true CFG 4; the last image's
+    shape at about one megapixel). Each input is encoded at about reference_size squared pixels."""
+    s = settings(s)
+    if not 1 <= len(images) <= 3:
+        raise Failed(f"Qwen-Image-Edit takes one to three images; got {len(images)}")
+    if bool(width) != bool(height):
+        raise Failed("set width and height together, or leave both at 0 to follow the last image's shape")
+    for name, v in (("width", width), ("height", height)):
+        if v and v % 16:
+            raise Failed(f"{name} must be a multiple of 16; got {v}")
+    if reference_size < 64:
+        raise Failed(f"reference_size must be at least 64; got {reference_size}")
+    line = base(s, model, root)
+    for image in images:
+        line += ["--image", image]
+    line += ["--out", out, "--prompt", prompt, "--seed", str(seed),
+             "--reference-pixels", str(reference_size * reference_size),
+             "--max-swap-gb", f"{s['max_swap_gb']:g}", "--prefetch", str(s["prefetch"])]
+    if steps:
+        line += ["--steps", str(steps)]
+    if true_cfg:
+        line += ["--true-cfg", f"{true_cfg:g}"]
+    if width:
+        line += ["--width", str(width), "--height", str(height)]
+    if negative_prompt.strip():
+        line += ["--negative-prompt", negative_prompt]
+    return line
+
+
 def environment(environ=None):
     environ = os.environ if environ is None else environ
     return {k: v for k, v in environ.items() if k not in NOT_INHERITED}
 
 
 _ANIMATE_PASS = re.compile(r"segment (\d+)/(\d+): transformer pass (\d+)/(\d+) done")
-_LTX_STEP = re.compile(r"denoise step (\d+)/(\d+) done")
+_LTX_STEP = re.compile(r"denoise step (\d+)/(\d+) done")  # LTX-2.5 and Qwen-Image-Edit
 
 
 def progress(line):

@@ -144,7 +144,7 @@ if [ "$run_tests" = 1 ]; then
   tests=()
   if [ "$want_core" = 0 ]; then
     tests=(tests/test_animate_segments.py tests/test_device.py
-           tests/test_full_models.py tests/test_generic.py)
+           tests/test_full_models.py tests/test_generic.py tests/test_qwen_edit.py)
   fi
   # The ${a[@]+...} form: macOS's bash 3.2 calls an empty array unbound under set -u.
   .venv/bin/python -m pytest -q ${tests[@]+"${tests[@]}"}

@@ -4,6 +4,7 @@ nothing here was written for.
     run.py ltx      --prompt "..." [--image first.png] [--last-image last.png]
     run.py wan      --prompt "..." [--image first.png] [--last-image last.png]
     run.py animate  --prompt "..." --image person.png --video dance.mp4
+    run.py qwen-edit --prompt "..." --image in.png [--image other.png] --out edited.png
     run.py Qwen3.8-27B --prompt "..." --dtype float16 --budget-mb 9000 --think off
     run.py <folder> ...              any model folder, or its name inside models/
     run.py --list                    the models found, and what runs each
@@ -13,8 +14,8 @@ It names the model folder and hands everything else, unchanged, to what runs
 it. Options and defaults therefore differ per runner; --help after the model
 lists them. What a folder is follows from its contents, not its name:
 
-  model_index.json naming LTX-2.5, Wan 2.2 or Wan Animate-2
-        -> ltx25.py, wan.py, wan_animate.py: tuned for that model
+  model_index.json naming LTX-2.5, Wan 2.2, Wan Animate-2 or Qwen-Image-Edit
+        -> ltx25.py, wan.py, wan_animate.py, qwen_edit.py: tuned for that model
   model_index.json naming any other diffusers pipeline
         -> generic.py: loads it as it is and puts what is too big on disk
   config.json beside *.safetensors, a layout lsh reads (Llama-style, Qwen3.x)
@@ -27,7 +28,7 @@ generic.py is the fallback, not the fast path; its help says what it cannot
 know about a model. --generic sends a model that has its own runner through
 generic.py instead.
 
-The names ltx, wan and animate are looked up in --models-dir (default:
+The names ltx, wan, animate and qwen-edit are looked up in --models-dir (default:
 models/ beside scripts/) by pipeline class. "wan" means the image-to-video
 repo when --image is given and the text-to-video repo otherwise. Where several
 folders hold the same pipeline, the bfloat16 copy made by to_bf16.py wins,
@@ -51,6 +52,7 @@ PIPELINES = {
     "WanPipeline": ("wan", "wan"),
     "WanImageToVideoPipeline": ("wan", "wan"),
     "WanAnimate2Pipeline": ("animate", "wan_animate"),
+    "QwenImageEditPlusPipeline": ("qwen-edit", "qwen_edit"),
 }
 NAMES = sorted({name for name, _ in PIPELINES.values()})
 LLM = "language model"
@@ -72,7 +74,7 @@ def lsh_reads(folder):
 
 def describe(folder):
     """(runner, what it is) for a model folder, or None if it is not one.
-    runner: ltx25, wan, wan_animate, lsh or generic."""
+    runner: ltx25, wan, wan_animate, qwen_edit, lsh or generic."""
     try:
         with open(os.path.join(folder, "model_index.json")) as f:
             cls = json.load(f).get("_class_name")
@@ -152,7 +154,8 @@ def listing(models_dir):
               for folder, runner, what in found(models_dir)] or ["  none"]
     lines.append("names:")
     for name, args, label in (("ltx", [], "ltx"), ("wan", [], "wan"),
-                              ("wan", ["--image"], "wan --image"), ("animate", [], "animate")):
+                              ("wan", ["--image"], "wan --image"), ("animate", [], "animate"),
+                              ("qwen-edit", [], "qwen-edit")):
         try:
             answer = os.path.basename(pick(name, args, models_dir)[1])
         except SystemExit as e:
