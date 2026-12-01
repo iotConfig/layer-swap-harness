@@ -681,6 +681,11 @@ the sign". `scripts/qwen_edit.py` runs it.
 .venv/bin/python scripts/run.py qwen-edit --image cat.png --prompt "..." --plan   # what goes where; reads nothing
 ```
 
+It needs `torchvision`, which the other runners did not. transformers will
+not load the Qwen2.5-VL processor without it, although an edit never uses its
+video half. An existing `.venv` gets it with `./install.sh --video` again, or
+`.venv/bin/python -m pip install -r requirements-video.txt`.
+
 The repo is a 40.9 GB transformer of 60 blocks, a 16.6 GB Qwen2.5-VL text
 encoder (it reads the images as well as the prompt) and a 0.25 GB VAE, all
 bfloat16. How they are placed:

@@ -132,8 +132,8 @@ fi
 if [ "$want_video" = 1 ]; then
   if [ "$os" = Linux ] && ! command -v nvidia-smi >/dev/null; then
     # No NVIDIA card: the CPU wheel, not gigabytes of CUDA libraries.
-    say "No NVIDIA card found: installing the CPU build of torch"
-    "${pip[@]}" torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+    say "No NVIDIA card found: installing the CPU build of torch and torchvision"
+    "${pip[@]}" torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
   fi
   say "Installing the video runners (requirements-video.txt; diffusers builds from git)"
   "${pip[@]}" -r requirements-video.txt
