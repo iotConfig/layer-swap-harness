@@ -73,6 +73,20 @@ def call_settings(steps=None, true_cfg=None, negative_prompt=None, width=None, h
     return kw, 2 if true_cfg > 1 else 1
 
 
+def folder_recipe(model):
+    """The steps and true CFG a model folder asks for in its layer_swap.json (written by
+    fuse_lora.py for a distilled LoRA such as Lightning), or {} if it has none."""
+    try:
+        with open(os.path.join(model, "layer_swap.json")) as f:
+            recipe = json.load(f)
+    except FileNotFoundError:
+        return {}
+    out = {k: recipe[k] for k in ("steps", "true_cfg") if k in recipe}
+    if recipe.get("loras"):
+        out["loras"] = [lora["file"] for lora in recipe["loras"]]
+    return out
+
+
 def set_reference_pixels(n):
     """The area every input image is encoded at. The pipeline reads it from a
     module constant on each call, so that is where it goes. Returns the old value."""
@@ -86,15 +100,18 @@ def set_reference_pixels(n):
 def text_encoder_to_disk(te, folder, big_gb, plan):
     """Qwen2.5-VL's decoder layers on disk, one at a time; the rest whole on the GPU.
 
-    generic.place would find the layers (under model.language_model) and put
-    what lies beside them - the embedding table among it - in a group that
-    loads when the language model's forward runs. But Qwen2_5_VLModel looks the
-    prompt up in that table itself, before it calls the language model, so the
-    table is still on disk at that moment: "Passed CPU tensor to MPS op" on a
-    GPU, an emptied table on a CPU. So only the layers are handed to group
-    offloading, through a holder that has nothing else in it. Returns the
-    modules kept loaded (vision tower, embeddings, final norm, output head),
-    or None if the whole encoder fits under big_gb."""
+    Not generic.place, for two reasons. The 7B's decoder layers are 79% of it,
+    under generic's 80% bar, so it would swap one leaf layer at a time:
+    hundreds of small reads per prompt. And where it does find them (under
+    model.language_model, as on a test model of a slightly different shape),
+    diffusers puts what lies beside them - the embedding table among it - in a
+    group that loads when the language model's forward runs. Qwen2_5_VLModel
+    looks the prompt up in that table itself, before it calls the language
+    model, so the table is still on disk at that moment: "Passed CPU tensor to
+    MPS op" on a GPU, an emptied table on a CPU. So only the layers are handed
+    to group offloading, through a holder that has nothing else in it. Returns
+    the modules kept loaded (vision tower, embeddings, final norm, output
+    head), or None if the whole encoder fits under big_gb."""
     size = generic.param_bytes(te) / generic.GB
     if size <= big_gb:
         generic.place("text_encoder", te, folder, big_gb, plan)
@@ -179,9 +196,9 @@ def main(argv=None):
     ap.add_argument("--prompt", required=True)
     ap.add_argument("--negative-prompt", help=f"default {NEGATIVE!r}, the model card's; only used with true CFG")
     ap.add_argument("--out", default="edited.png", help="several images (--count) are <out>-0.png, -1.png, ...")
-    ap.add_argument("--steps", type=int, help=f"default {STEPS}")
-    ap.add_argument("--true-cfg", type=float, help=f"default {TRUE_CFG:g}; 1 turns the negative pass off and "
-                    "halves the work")
+    ap.add_argument("--steps", type=int, help=f"default: the folder's layer_swap.json, else {STEPS}")
+    ap.add_argument("--true-cfg", type=float, help=f"default: the folder's layer_swap.json, else {TRUE_CFG:g}; "
+                    "1 turns the negative pass off and halves the work")
     ap.add_argument("--width", type=int, help=f"multiple of {MULTIPLE}, with --height. Default: the last "
                     "image's shape at about one megapixel")
     ap.add_argument("--height", type=int)
@@ -200,7 +217,12 @@ def main(argv=None):
         raise SystemExit(f"Qwen-Image-Edit takes one to three images; got {len(a.image)}")
     if a.count < 1:
         raise SystemExit("--count must be at least 1")
-    kw, passes = call_settings(a.steps, a.true_cfg, a.negative_prompt, a.width, a.height)
+    recipe = folder_recipe(a.model)
+    kw, passes = call_settings(a.steps if a.steps is not None else recipe.get("steps"),
+                               a.true_cfg if a.true_cfg is not None else recipe.get("true_cfg"),
+                               a.negative_prompt, a.width, a.height)
+    if recipe:
+        log(f"the folder's recipe (layer_swap.json): {json.dumps(recipe)}; options given override it")
     for path in a.image:
         if not os.path.isfile(path):
             raise SystemExit(f"no image at {path}")

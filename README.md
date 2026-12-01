@@ -101,7 +101,7 @@ Video models, on an Apple GPU or an NVIDIA card:
   [Wan 2.2](#wan-22-a14b-video-measured),
   [read-ahead](#read-ahead),
   [the full models](#the-full-models-not-only-the-distilled-ones),
-  [Qwen-Image-Edit-2511](#qwen-image-edit-2511-image-editing-not-yet-measured),
+  [Qwen-Image-Edit-2511](#qwen-image-edit-2511-image-editing-measured),
   [any other model](#a-model-nothing-here-was-written-for),
   [on an NVIDIA card](#on-an-nvidia-card-measured)
 
@@ -668,34 +668,66 @@ What went wrong on the way, for LTX:
   with the files in place, finished with swap falling. Not established which
   of the two it was.
 
-## Qwen-Image-Edit-2511, image editing (not yet measured)
+## Qwen-Image-Edit-2511, image editing, measured
 
 One to three input images and an instruction give one new image: "put the cat
 from picture 1 on the sofa in picture 2", "make it night", "change the text on
-the sign". `scripts/qwen_edit.py` runs it.
+the sign". `scripts/qwen_edit.py` runs it, and the 4-step Lightning LoRA cuts a
+run to minutes.
 
 ```bash
-.venv/bin/python scripts/qwen_edit_download.py        # 57.7 GB from Qwen/Qwen-Image-Edit-2511; Apache-2.0, not gated
+.venv/bin/python scripts/qwen_edit_download.py --lightning   # 57.7 GB model + 850 MB LoRA, fused into a second folder
+.venv/bin/python scripts/run.py Qwen-Image-Edit-2511-Lightning-4steps --image fox.png \
+    --prompt "Make it night, with a full moon" --out night.png --prefetch 1        # 4 steps, its own recipe
 .venv/bin/python scripts/run.py qwen-edit --image cat.png --image sofa.png \
-    --prompt "Put the cat from picture 1 on the sofa in picture 2" --out edited.png --prefetch 1
+    --prompt "Put the cat from picture 1 on the sofa in picture 2" --out edited.png --prefetch 1   # the base model
 .venv/bin/python scripts/run.py qwen-edit --image cat.png --prompt "..." --plan   # what goes where; reads nothing
 ```
 
-It needs `torchvision`, which the other runners did not. transformers will
-not load the Qwen2.5-VL processor without it, although an edit never uses its
-video half. An existing `.venv` gets it with `./install.sh --video` again, or
+Both repos are Apache-2.0 and not gated. The model needs `torchvision`, which
+the other runners did not: transformers will not load the Qwen2.5-VL processor
+without it, although an edit never uses its video half. An existing `.venv`
+gets it with `./install.sh --video` again, or
 `.venv/bin/python -m pip install -r requirements-video.txt`.
 
-The repo is a 40.9 GB transformer of 60 blocks, a 16.6 GB Qwen2.5-VL text
-encoder (it reads the images as well as the prompt) and a 0.25 GB VAE, all
-bfloat16. How they are placed:
+M4, 16 GB, model on an external SSD (its read speed was not measured for these
+runs; the drive decides the per-step time, as above). One
+input (768x512), "make it night: a dark blue sky with a full moon...",
+512x336 output, inputs encoded at 512x512 (`--reference-pixels 262144`),
+`--prefetch 1`, one run each:
 
-- **Transformer**: on disk, one 0.68 GB block at a time, the same groups and
-  files as the video runners, so `--prefetch` works.
-- **Text encoder**: on disk, one decoder layer at a time. Its vision tower,
-  embeddings and output head, about 3.4 GB, stay loaded while the prompt is
+| | steps x passes | first run (writes group files) | again | per step | peak RSS |
+|---|---|---|---|---|---|
+| base model | 8 x 2 (true CFG 4) | 1,312 s | not run | 112 s | 4.0 GB |
+| Lightning LoRA, fused | 4 x 1 | 593 s | **271 s** | 55.6 s | 1.7 GB again, 5.5 first |
+
+- A step's time is the transformer read from disk, once per pass: 112 s for
+  two passes, 55.6 s for one. The first step is 25-40 s longer.
+- The first run of each folder writes its group files: about 90 s for the
+  text encoder (12 GB) and 280 s for the transformer (38 GB). Afterwards the
+  prompt is encoded in 14 s.
+- GPU memory: 4.4 GB while the prompt is encoded, then 1.6 GB while
+  denoising, once the text encoder's loaded parts are freed. Swap rose by up
+  to 1.8 GB while encoding and went back down.
+- The second Lightning run gave the same image, bit for bit.
+- Not measured: the model card's 40 steps (about 75 minutes at 112 s a step
+  at this size), a one-megapixel output, full-size reference images, more
+  than one input, or any run without `--prefetch`.
+
+Both edits did what was asked: night, a full moon, moonlit snow, and the fox
+in the same pose and colouring. The 8-step base run simplified the forest
+behind it to a single tree; the Lightning run kept the forest. That is one
+prompt and one seed, not a comparison of the two.
+
+How the components are placed:
+
+- **Transformer** (40.9 GB, 60 blocks): on disk, one 0.68 GB block at a time,
+  the same groups and files as the video runners, so `--prefetch` works.
+- **Text encoder** (Qwen2.5-VL, 16.6 GB; it reads the images as well as the
+  prompt): on disk, one of its 28 decoder layers at a time. Its vision tower,
+  embeddings and output head (3.3 GiB) stay loaded while the prompt is
   encoded, and are freed when the transformer starts.
-- **VAE**: whole, with tiling.
+- **VAE** (0.25 GB): whole, with tiling.
 - **Dtype**: everything loads in the dtype it is stored in. The pipeline
   hands the VAE its images in the transformer's dtype, so a float32 VAE (as
   `wan.py` uses) would not even run.
@@ -703,10 +735,8 @@ bfloat16. How they are placed:
 The defaults are the model card's: 40 steps and true CFG 4 with a one-space
 negative prompt, which is two transformer passes a step. `--true-cfg 1`
 halves that. `--steps`, `--width`/`--height` (multiples of 16) and `--count`
-do what they say.
-
-Without `--width`/`--height`, the output takes the last image's shape at
-about one megapixel.
+do what they say. Without `--width`/`--height` the output takes the last
+image's shape at about one megapixel.
 
 **The input images set the memory, not only the output.** The pipeline
 encodes every input at about one megapixel, whatever the output size, and
@@ -715,25 +745,68 @@ are three times the tokens of the output alone. `--reference-pixels` (default
 `1048576`, the pipeline's own) lowers that, and is the first thing to turn
 down on a small machine.
 
-**Not run on the real model.** The 57.7 GB were not downloaded for this.
-What is checked:
+### The Lightning LoRA, and LoRAs in general
 
-- In the tests, a tiny random pipeline built from the real diffusers and
-  transformers classes is run through `qwen_edit.py` on this Mac's GPU. Run
-  whole, and with both big components in groups on disk, it gives the same
-  image to the pixel.
-- The tests also cover two inputs, true CFG on and off, `--count`, `--plan`,
-  and that `run.py qwen-edit` finds the folder.
+[lightx2v/Qwen-Image-Edit-2511-Lightning](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning)
+is distilled to 4 steps without true CFG: 4 transformer passes where the
+model card's recipe makes 80. `scripts/fuse_lora.py` bakes a LoRA into a copy
+of the transformer:
 
-Not known: the time a step takes, peak memory at any size, or whether Apple's
-GPU gives a correct image at full scale.
+```bash
+.venv/bin/python scripts/fuse_lora.py --model models/Qwen-Image-Edit-2511 \
+    --lora models/loras/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors \
+    --out models/Qwen-Image-Edit-2511-Lightning-4steps --preset qwen-edit-lightning
+```
 
-Found on the way: diffusers' block offloading would have put the text
-encoder's embedding table in the group that loads when its language model
-runs. But `Qwen2_5_VLModel` looks the prompt up in that table itself, before
-calling the language model, so on a GPU the first run stopped with "Passed
-CPU tensor to MPS op". That is why only the decoder layers go to disk, and
-the rest stays loaded until the prompt is encoded.
+- **Why a copy, and not diffusers' `load_lora_weights`.** That keeps the LoRA
+  as extra layers beside every Linear, which the group offloading here does
+  not expect. Its `fuse_lora` rewrites every weight in memory: 38 GB, on a
+  16 GB machine.
+- **What `fuse_lora.py` does instead.** It reads one tensor at a time, adds
+  `scale x alpha / rank x up @ down` in float32, and writes it back in the
+  weight's own dtype. Measured: 720 modules, 38 GB written in 107 s, 2.8 GB
+  peak RSS.
+- **The new folder** holds only the fused transformer. Every other component
+  is a link to the original folder, which therefore has to stay.
+- **`--preset qwen-edit-lightning`** adds the scheduler the LoRA was
+  distilled with, from lightx2v's own diffusers script (exponential shift,
+  `ln 3`). It also adds a `layer_swap.json` saying 4 steps and true CFG 1,
+  which `qwen_edit.py` takes as the folder's defaults, as does the ComfyUI
+  node with steps and true CFG at 0. `--steps` and `--true-cfg` still
+  override it.
+- **Disk:** the fused folder and its group files are another 76 GB. The text
+  encoder's 12 GB of group files are written again for it, though they are
+  the same.
+
+Checked in the tests, on the tiny model:
+- fused weights match an independent torch computation;
+- every tensor the LoRA does not name is byte-identical;
+- the bfloat16 rounding matches torch's exactly;
+- a LoRA naming weights the model lacks is refused before anything is written;
+- the preset folder runs 4 steps of one pass without being told.
+
+What the tests check, besides: a tiny random pipeline built from the real
+diffusers and transformers classes, run through `qwen_edit.py`, gives the same
+image to the pixel whole and with both big components in groups on disk, on
+this Mac's GPU and on the CPU. They also cover two inputs, true CFG on and off,
+`--count`, `--plan`, and `run.py` finding the folder.
+
+Found on the way:
+
+- **The embedding table.** On the test model, `generic.py`'s placement found
+  the text encoder's decoder layers and diffusers put the embedding table in
+  the group that loads when the language model runs. But `Qwen2_5_VLModel`
+  looks the prompt up in that table itself, before calling the language
+  model, so on a GPU the run stopped with "Passed CPU tensor to MPS op". On
+  the real 7B, `generic.py` would not even find the layers: they are 79% of
+  it, under its 80% bar, and it would swap per leaf layer instead. Either
+  way, only the decoder layers go to disk.
+- **The tiny test tokenizer** had been turning every ordinary word into
+  nothing, so the first tiny runs were conditioned on the images alone. It is
+  now byte-level, checked to make tokens of words.
+- **A harmless warning.** transformers warns `Unrecognized keys in
+  rope_parameters ... {'mrope_section'}` on loading the text encoder. The
+  edits above came out right regardless.
 
 ## One command for every model
 

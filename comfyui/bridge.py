@@ -159,8 +159,9 @@ def ltx_command(model, out, prompt, width, height, frames, fps, seed, full=False
 def qwen_edit_command(model, images, out, prompt, seed, steps=0, true_cfg=0.0, width=0, height=0,
                       reference_size=1024, negative_prompt="", s=None, root=ROOT):
     """images: one to three image files, picture 1, 2, 3 to the prompt. steps, true_cfg, width and
-    height 0 mean the runner's own (the model card's 40 steps and true CFG 4; the last image's
-    shape at about one megapixel). Each input is encoded at about reference_size squared pixels."""
+    height 0 mean the runner's own (the model folder's layer_swap.json if it has one, as a fused
+    Lightning folder does, else the model card's 40 steps and true CFG 4; the last image's shape at
+    about one megapixel). Each input is encoded at about reference_size squared pixels."""
     s = settings(s)
     if not 1 <= len(images) <= 3:
         raise Failed(f"Qwen-Image-Edit takes one to three images; got {len(images)}")
