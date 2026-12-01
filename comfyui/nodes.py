@@ -198,12 +198,16 @@ class LayerSwapQwenEdit:
         return {
             "required": {
                 "image": ("IMAGE", {"tooltip": "Picture 1 to the prompt (the first image of the batch)."}),
-                "model": (bridge.choices(bridge.QWEN_EDIT), {"tooltip": "A Qwen-Image-Edit-2511 diffusers folder."}),
+                "model": (bridge.choices(bridge.QWEN_EDIT), {"tooltip": "A Qwen-Image-Edit-2511 diffusers folder, "
+                                                                        "or one with a LoRA fused in (Lightning)."}),
                 "prompt": ("STRING", {"multiline": True, "default": ""}),
-                "steps": ("INT", {"default": 0, "min": 0, "max": 100, "tooltip": "0 = the model card's 40."}),
+                "steps": ("INT", {"default": 0, "min": 0, "max": 100,
+                                  "tooltip": "0 = the model's own: 40, or 4 for a Lightning folder made by "
+                                             "fuse_lora.py (its layer_swap.json says so)."}),
                 "true_cfg": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 20.0, "step": 0.1,
-                                       "tooltip": "0 = the model card's 4. Above 1 every step is two transformer "
-                                                  "passes; 1 is one pass and no negative prompt."}),
+                                       "tooltip": "0 = the model's own: 4, or 1 for a Lightning folder. Above 1 "
+                                                  "every step is two transformer passes; 1 is one pass and no "
+                                                  "negative prompt."}),
                 "width": ("INT", {**auto, "tooltip": "0, with height 0 = the last image's shape at about one "
                                                      "megapixel."}),
                 "height": ("INT", auto),

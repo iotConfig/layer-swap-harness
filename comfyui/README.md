@@ -12,8 +12,8 @@ ordinary ComfyUI images in and out.
 | **Layer-Swap Settings** | optional: memory limits, read-ahead, where the models and the Python are |
 
 Animate and LTX were tried on a 16 GB Apple Silicon Mac and on Linux with an
-RTX 4090. The Qwen-Image-Edit node has not been run with the real model yet
-(see step 6). Not tried on Windows.
+RTX 4090. Qwen-Image-Edit was run on the Mac outside ComfyUI; the node itself
+has not been run with the real model yet (see step 6). Not tried on Windows.
 
 ## 1. Set up the harness (once)
 
@@ -58,10 +58,11 @@ with `.venv/bin/hf auth login`, then:
 .venv/bin/python scripts/ltx25_download.py
 ```
 
-**Qwen-Image-Edit-2511** (57.7 GB download, Apache-2.0, no login):
+**Qwen-Image-Edit-2511** (57.7 GB download, Apache-2.0, no login; with
+`--lightning`, also the 850 MB 4-step LoRA fused into a second folder, 38 GB):
 
 ```bash
-.venv/bin/python scripts/qwen_edit_download.py
+.venv/bin/python scripts/qwen_edit_download.py --lightning
 ```
 
 The first run of each model also writes its weights again as per-block
@@ -141,9 +142,20 @@ it.
    lower.
 5. Press **Run**. The edited image comes out of `image`.
 
-Not run with the real model yet. The command the node builds is in the
-tests, and the runner behind it is checked on a tiny random model of the
-same shape. The time a step takes and the memory it needs are not known.
+**Faster: the Lightning LoRA.** `qwen_edit_download.py --lightning` fetches
+it and fuses it into a second model folder, `Qwen-Image-Edit-2511-Lightning-4steps`,
+which then appears in the node's model menu after a restart. With `steps` and
+`true_cfg` left at 0 it runs its own recipe: 4 steps of one pass.
+
+Measured on a 16 GB Mac, outside ComfyUI, with one 768x512 input, a 512x336
+output and `reference_size` 512:
+
+- Lightning: 4.5 minutes once its group files are written; the first run took
+  10 minutes.
+- The base model at 8 steps: 22 minutes, its first run.
+- The model card's 40 steps would be over an hour.
+
+The node itself has not been run inside ComfyUI with the real model.
 
 ## While it runs
 
