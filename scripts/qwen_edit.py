@@ -81,7 +81,10 @@ def folder_recipe(model):
             recipe = json.load(f)
     except FileNotFoundError:
         return {}
-    return {k: recipe[k] for k in ("steps", "true_cfg", "lora") if k in recipe}
+    out = {k: recipe[k] for k in ("steps", "true_cfg") if k in recipe}
+    if recipe.get("loras"):
+        out["loras"] = [lora["file"] for lora in recipe["loras"]]
+    return out
 
 
 def set_reference_pixels(n):

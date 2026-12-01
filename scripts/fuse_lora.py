@@ -35,6 +35,7 @@ import sys
 import numpy as np
 
 DTYPES = {"BF16": ("bfloat16", 2), "F16": ("float16", 2), "F32": ("float32", 4)}
+RECIPE = "layer_swap.json"
 
 # What a LoRA was distilled for. scheduler: the FlowMatchEulerDiscreteScheduler config; recipe: layer_swap.json.
 PRESETS = {
@@ -172,9 +173,17 @@ def main(argv=None):
                          + ", ".join(missing[:3]))
     print(f"{len(lora)} modules, scale x alpha / rank = {', '.join(map(str, factors))}", flush=True)
 
+    # A folder fused before carries a recipe. Never link it: writing ours would follow the link and
+    # overwrite the source's. Inherit what it says unless a preset replaces it.
+    try:
+        with open(os.path.join(model, RECIPE)) as f:
+            inherited = json.load(f)
+    except FileNotFoundError:
+        inherited = {}
+
     os.makedirs(a.out)
     for name in sorted(os.listdir(model)):
-        if name in (a.component,) or name.startswith(".") or (a.preset and name == "scheduler"):
+        if name in (a.component, RECIPE) or name.startswith(".") or (a.preset and name == "scheduler"):
             continue
         os.symlink(os.path.join(model, name), os.path.join(a.out, name))
     dst = os.path.join(a.out, a.component)
@@ -190,14 +199,18 @@ def main(argv=None):
             with open(path, "rb") as f, open(os.path.join(dst, name), "wb") as out:
                 out.write(f.read())
     assert used == set(lora), sorted(set(lora) - used)[:3]
-    recipe = {"lora": os.path.basename(a.lora), "scale": a.scale, "fused_from": model}
+    recipe = {k: inherited[k] for k in ("steps", "true_cfg", "preset") if k in inherited}
+    recipe["loras"] = inherited.get("loras", []) + [{"file": os.path.basename(a.lora), "scale": a.scale}]
+    recipe["fused_from"] = model
     if a.preset:
         preset = PRESETS[a.preset]
         os.makedirs(os.path.join(a.out, "scheduler"))
         with open(os.path.join(a.out, "scheduler", "scheduler_config.json"), "w") as f:
             json.dump(preset["scheduler"], f, indent=2)
         recipe.update(preset["recipe"], preset=a.preset)
-    with open(os.path.join(a.out, "layer_swap.json"), "w") as f:
+    path = os.path.join(a.out, RECIPE)
+    assert not os.path.islink(path)
+    with open(path, "w") as f:
         json.dump(recipe, f, indent=2)
     print(f"wrote {a.out}: {a.component}/ fused, everything else linked to {model}", flush=True)
 

@@ -258,7 +258,7 @@ def test_a_preset_folder_runs_with_the_loras_recipe(tiny_edit, tmp_path, capsys,
     fuse_lora.main(["--model", tiny_edit, "--lora", str(tmp_path / "l.safetensors"), "--out", str(out),
                     "--preset", "qwen-edit-lightning"])
     assert not os.path.islink(out / "scheduler")
-    assert qwen_edit.folder_recipe(str(out)) == {"steps": 4, "true_cfg": 1.0, "lora": "l.safetensors"}
+    assert qwen_edit.folder_recipe(str(out)) == {"steps": 4, "true_cfg": 1.0, "loras": ["l.safetensors"]}
     capsys.readouterr()
     paths = qwen_edit.main(["--model", str(out), "--image", os.path.join(tiny_edit, "red.png"), "--prompt", LONG,
                             "--out", str(tmp_path / "e.png"), "--width", "64", "--height", "64",
@@ -275,6 +275,31 @@ def test_a_preset_folder_runs_with_the_loras_recipe(tiny_edit, tmp_path, capsys,
                     "--out", str(tmp_path / "f.png"), "--width", "64", "--height", "64", "--steps", "2",
                     "--reference-pixels", str(64 * 64), "--offload-dir", str(tmp_path / "off")])
     assert "denoise step 2/2 done (1 transformer pass each)" in capsys.readouterr().out
+
+
+def test_fusing_into_a_fused_folder_leaves_its_recipe_alone_and_inherits_it(tiny_edit, tmp_path):
+    """Caught by Codex on #4: the source's layer_swap.json was linked into the output, and writing the
+    output's recipe went through the link and overwrote the source's (Lightning lost its 4 steps)."""
+    import fuse_lora
+    base = transformer_tensors(tiny_edit)
+    shape = tuple(base["transformer_blocks.1.attn.to_k.weight"].shape)
+    tiny_lora(tmp_path / "a.safetensors", {"transformer_blocks.1.attn.to_k": shape})
+    tiny_lora(tmp_path / "b.safetensors", {"transformer_blocks.0.attn.to_k": shape})
+    first, second = tmp_path / "first", tmp_path / "second"
+    fuse_lora.main(["--model", tiny_edit, "--lora", str(tmp_path / "a.safetensors"), "--out", str(first),
+                    "--preset", "qwen-edit-lightning"])
+    before = (first / "layer_swap.json").read_text()
+    fuse_lora.main(["--model", str(first), "--lora", str(tmp_path / "b.safetensors"), "--out", str(second),
+                    "--scale", "0.5"])
+    assert (first / "layer_swap.json").read_text() == before                 # the source is untouched
+    assert not os.path.islink(second / "layer_swap.json")
+    assert qwen_edit.folder_recipe(str(second)) == {"steps": 4, "true_cfg": 1.0,
+                                                    "loras": ["a.safetensors", "b.safetensors"]}
+    assert os.path.realpath(second / "scheduler") == os.path.realpath(first / "scheduler")  # its scheduler too
+    fused = transformer_tensors(str(second))
+    once = transformer_tensors(str(first))
+    assert torch.equal(fused["transformer_blocks.1.attn.to_k.weight"], once["transformer_blocks.1.attn.to_k.weight"])
+    assert not torch.equal(fused["transformer_blocks.0.attn.to_k.weight"], base["transformer_blocks.0.attn.to_k.weight"])
 
 
 def test_fusing_refuses_a_lora_for_another_model_and_an_existing_folder(tiny_edit, tmp_path):
