@@ -1,6 +1,6 @@
 # Running the harness from ComfyUI
 
-Three nodes put the layer-swap harness inside a ComfyUI workflow: a model
+Four nodes put the layer-swap harness inside a ComfyUI workflow: a model
 larger than the machine's memory, run one transformer block at a time, with
 ordinary ComfyUI images in and out.
 
@@ -8,10 +8,12 @@ ordinary ComfyUI images in and out.
 |---|---|
 | **Layer-Swap Animate (Wan Animate-2)** | a character image plus a driving video of a person moving → the character doing that movement |
 | **Layer-Swap LTX-2.5** | a prompt (and optionally a first and last image) → video with sound |
+| **Layer-Swap Qwen-Image-Edit-2511** | one to three images plus an instruction → the edited image |
 | **Layer-Swap Settings** | optional: memory limits, read-ahead, where the models and the Python are |
 
-Tried on a 16 GB Apple Silicon Mac and on Linux with an RTX 4090. Not tried
-on Windows.
+Animate and LTX were tried on a 16 GB Apple Silicon Mac and on Linux with an
+RTX 4090. The Qwen-Image-Edit node has not been run with the real model yet
+(see step 6). Not tried on Windows.
 
 ## 1. Set up the harness (once)
 
@@ -54,6 +56,12 @@ with `.venv/bin/hf auth login`, then:
 
 ```bash
 .venv/bin/python scripts/ltx25_download.py
+```
+
+**Qwen-Image-Edit-2511** (57.7 GB download, Apache-2.0, no login):
+
+```bash
+.venv/bin/python scripts/qwen_edit_download.py
 ```
 
 The first run of each model also writes its weights again as per-block
@@ -113,9 +121,34 @@ model (8 steps) to the full one (30 steps of three passes), which needs
 `transformer_full/` in the model folder (38 GB more; the download script
 skips it).
 
+## 6. Edit an image with Qwen-Image-Edit-2511
+
+Open `example_workflows/layer-swap-qwen-edit.json`: two **Load Image** nodes
+go into **Layer-Swap Qwen-Image-Edit-2511**, and a **Save Image** comes after
+it.
+
+1. **Load Image** into `image`, and up to two more into `image_2` and
+   `image_3`. The prompt calls them picture 1, 2 and 3. One image is enough
+   for an edit of that picture ("make it night").
+2. Write the instruction in `prompt`.
+3. Leave `steps`, `true_cfg`, `width` and `height` at 0 for the model card's
+   recipe: 40 steps, true CFG 4, and the last image's shape at about one
+   megapixel. `true_cfg` 1 does one transformer pass a step instead of two,
+   with no negative prompt.
+4. `reference_size` is the size each input image is encoded at (1024 means
+   about 1024x1024). Every input becomes as many transformer tokens as a
+   one-megapixel output, so on a small machine this is the first thing to
+   lower.
+5. Press **Run**. The edited image comes out of `image`.
+
+Not run with the real model yet. The command the node builds is in the
+tests, and the runner behind it is checked on a tiny random model of the
+same shape. The time a step takes and the memory it needs are not known.
+
 ## While it runs
 
-- The progress bar on the node counts transformer passes. Nothing else in
+- The progress bar on the node counts transformer passes (denoising steps
+  for LTX and Qwen-Image-Edit). Nothing else in
   ComfyUI moves, because the work is in the harness's own process.
 - **It is slow on a small machine.** That is the trade: it finishes.
 
@@ -135,7 +168,7 @@ skips it).
 
 ## Layer-Swap Settings
 
-Optional. Connect it to the `settings` input of either node.
+Optional. Connect it to the `settings` input of any of the other nodes.
 
 | setting | default | what it does |
 |---|---|---|
@@ -155,6 +188,7 @@ Optional. Connect it to the `settings` input of either node.
 | `the run ended with exit code …` | The run itself failed. The last lines it printed are in the message; the whole log is the `run.log` it names. |
 | The run stops with a swap message | The swap guard. Close other programs, lower the size or `segment_frames`, or raise `max_swap_gb` if the machine can take it. |
 | `frames must be 8k+1` / `segment_frames must be 4k+1` | The models only make those lengths. |
+| `width must be a multiple of 16` (Qwen-Image-Edit) | Set both to multiples of 16, or both to 0. |
 
 ## What the nodes cannot do
 

@@ -1,8 +1,11 @@
-# What the video runners (scripts/ltx25.py, wan.py, wan_animate.py, generic.py) import,
+# What the video and image runners (scripts/ltx25.py, wan.py, wan_animate.py, qwen_edit.py, generic.py) import,
 # at the versions every measurement in the README was made with (macOS, Apple GPU).
 # Installed and run on Linux with an RTX 4090 (README, "On an NVIDIA card"). diffusers is a development build: Animate-2 and
 # LTX-2.5 are not in a release.
 torch==2.15.0
+# Qwen-Image-Edit: transformers builds the Qwen2.5-VL processor's video half whenever it loads the
+# processor, and that half refuses to exist without torchvision, even though an edit never uses it.
+torchvision==0.29.2
 diffusers @ git+https://github.com/huggingface/diffusers@43e30028af5120d8b0868cb6975b9fad39cc4fab
 transformers==5.23.0
 accelerate==1.15.0

@@ -3,7 +3,7 @@ one transformer block on the GPU at a time.
 
 Install: link this folder into ComfyUI's custom_nodes/ (see the README). The
 nodes take and return ordinary IMAGE batches, so they sit between a Load Video
-and a Video Combine like any other; the models themselves do not appear as
+and a Video Combine, or a Load Image and a Save Image, like any other; the models themselves do not appear as
 MODEL / VAE / CLIP, and are read from the harness's models/ folder as
 diffusers folders, not from ComfyUI's model folders.
 
@@ -191,13 +191,66 @@ class LayerSwapLTX:
         return (load_frames(out + ".npz"), audio, work)
 
 
+class LayerSwapQwenEdit:
+    @classmethod
+    def INPUT_TYPES(cls):
+        auto = {"default": 0, "min": 0, "max": 2048, "step": 16}
+        return {
+            "required": {
+                "image": ("IMAGE", {"tooltip": "Picture 1 to the prompt (the first image of the batch)."}),
+                "model": (bridge.choices(bridge.QWEN_EDIT), {"tooltip": "A Qwen-Image-Edit-2511 diffusers folder."}),
+                "prompt": ("STRING", {"multiline": True, "default": ""}),
+                "steps": ("INT", {"default": 0, "min": 0, "max": 100, "tooltip": "0 = the model card's 40."}),
+                "true_cfg": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 20.0, "step": 0.1,
+                                       "tooltip": "0 = the model card's 4. Above 1 every step is two transformer "
+                                                  "passes; 1 is one pass and no negative prompt."}),
+                "width": ("INT", {**auto, "tooltip": "0, with height 0 = the last image's shape at about one "
+                                                     "megapixel."}),
+                "height": ("INT", auto),
+                "reference_size": ("INT", {"default": 1024, "min": 64, "max": 2048, "step": 16,
+                                           "tooltip": "Each input image is encoded at about this many pixels "
+                                                      "squared. Less is fewer transformer tokens per input: the "
+                                                      "main way to fit a smaller machine."}),
+                "seed": ("INT", {"default": 42, "min": 0, "max": 2**31 - 1}),
+            },
+            "optional": {
+                "image_2": ("IMAGE", {"tooltip": "Picture 2."}),
+                "image_3": ("IMAGE", {"tooltip": "Picture 3 (picture 2 if image_2 is not connected)."}),
+                "negative_prompt": ("STRING", {"multiline": True, "default": "",
+                                               "tooltip": "Empty = the model card's (a single space)."}),
+                "settings": ("LSH_SETTINGS",),
+            },
+        }
+
+    RETURN_TYPES = ("IMAGE", "STRING")
+    RETURN_NAMES = ("image", "run_folder")
+    FUNCTION = "generate"
+    CATEGORY = "layer-swap"
+    DESCRIPTION = "Qwen-Image-Edit-2511 through the layer-swap harness: one to three images and an instruction."
+
+    def generate(self, image, model, prompt, steps, true_cfg, width, height, reference_size, seed,
+                 image_2=None, image_3=None, negative_prompt="", settings=None):
+        work = work_dir("qwen-edit")
+        inputs = [save_image(im, os.path.join(work, f"picture-{i + 1}.png"))
+                  for i, im in enumerate(x for x in (image, image_2, image_3) if x is not None)]
+        out = os.path.join(work, "edited.png")
+        line = bridge.qwen_edit_command(model, inputs, out, prompt, seed, steps=steps, true_cfg=true_cfg,
+                                        width=width, height=height, reference_size=reference_size,
+                                        negative_prompt=negative_prompt, s=settings)
+        run(line, work)
+        edited = np.asarray(Image.open(out).convert("RGB"), dtype=np.float32) / 255.0
+        return (torch.from_numpy(edited).unsqueeze(0), work)
+
+
 NODE_CLASS_MAPPINGS = {
     "LayerSwapAnimate": LayerSwapAnimate,
     "LayerSwapLTX": LayerSwapLTX,
+    "LayerSwapQwenEdit": LayerSwapQwenEdit,
     "LayerSwapSettings": LayerSwapSettings,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "LayerSwapAnimate": "Layer-Swap Animate (Wan Animate-2)",
     "LayerSwapLTX": "Layer-Swap LTX-2.5",
+    "LayerSwapQwenEdit": "Layer-Swap Qwen-Image-Edit-2511",
     "LayerSwapSettings": "Layer-Swap Settings",
 }

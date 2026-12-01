@@ -1,0 +1,476 @@
+{
+ "id": "5b0c1f7e-3d2a-4c8e-9f61-7a2e4d9b8c13",
+ "revision": 0,
+ "last_node_id": 5,
+ "last_link_id": 4,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "LoadImage",
+   "pos": [
+    40,
+    60
+   ],
+   "size": [
+    270,
+    314
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "image",
+     "name": "image",
+     "type": "COMBO",
+     "widget": {
+      "name": "image"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "upload",
+     "name": "upload",
+     "type": "IMAGEUPLOAD",
+     "widget": {
+      "name": "upload"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "IMAGE",
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      1
+     ]
+    },
+    {
+     "localized_name": "MASK",
+     "name": "MASK",
+     "type": "MASK",
+     "links": null
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadImage"
+   },
+   "widgets_values": [
+    "cat.png",
+    "image"
+   ]
+  },
+  {
+   "id": 2,
+   "type": "LoadImage",
+   "pos": [
+    40,
+    400
+   ],
+   "size": [
+    270,
+    314
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "image",
+     "name": "image",
+     "type": "COMBO",
+     "widget": {
+      "name": "image"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "upload",
+     "name": "upload",
+     "type": "IMAGEUPLOAD",
+     "widget": {
+      "name": "upload"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "IMAGE",
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      2
+     ]
+    },
+    {
+     "localized_name": "MASK",
+     "name": "MASK",
+     "type": "MASK",
+     "links": null
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadImage"
+   },
+   "widgets_values": [
+    "sofa.png",
+    "image"
+   ]
+  },
+  {
+   "id": 3,
+   "type": "LayerSwapSettings",
+   "pos": [
+    40,
+    740
+   ],
+   "size": [
+    270,
+    178
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "max_swap_gb",
+     "name": "max_swap_gb",
+     "type": "FLOAT",
+     "widget": {
+      "name": "max_swap_gb"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "prefetch",
+     "name": "prefetch",
+     "type": "INT",
+     "widget": {
+      "name": "prefetch"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "kv_on_disk",
+     "name": "kv_on_disk",
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "kv_on_disk"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "attention_mb",
+     "name": "attention_mb",
+     "type": "FLOAT",
+     "widget": {
+      "name": "attention_mb"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "models_dir",
+     "name": "models_dir",
+     "type": "STRING",
+     "widget": {
+      "name": "models_dir"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "python",
+     "name": "python",
+     "type": "STRING",
+     "widget": {
+      "name": "python"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "settings",
+     "name": "settings",
+     "type": "LSH_SETTINGS",
+     "links": [
+      3
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LayerSwapSettings"
+   },
+   "widgets_values": [
+    10,
+    1,
+    true,
+    700,
+    "",
+    ""
+   ],
+   "widgets_values_named": {
+    "max_swap_gb": 10,
+    "prefetch": 1,
+    "kv_on_disk": true,
+    "attention_mb": 700,
+    "models_dir": "",
+    "python": ""
+   }
+  },
+  {
+   "id": 4,
+   "type": "LayerSwapQwenEdit",
+   "pos": [
+    400,
+    60
+   ],
+   "size": [
+    400,
+    420
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "image",
+     "name": "image",
+     "type": "IMAGE",
+     "link": 1
+    },
+    {
+     "localized_name": "image_2",
+     "name": "image_2",
+     "type": "IMAGE",
+     "link": 2,
+     "shape": 7
+    },
+    {
+     "localized_name": "image_3",
+     "name": "image_3",
+     "type": "IMAGE",
+     "link": null,
+     "shape": 7
+    },
+    {
+     "localized_name": "settings",
+     "name": "settings",
+     "type": "LSH_SETTINGS",
+     "link": 3,
+     "shape": 7
+    },
+    {
+     "localized_name": "model",
+     "name": "model",
+     "type": "COMBO",
+     "widget": {
+      "name": "model"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "prompt",
+     "name": "prompt",
+     "type": "STRING",
+     "widget": {
+      "name": "prompt"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "steps",
+     "name": "steps",
+     "type": "INT",
+     "widget": {
+      "name": "steps"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "true_cfg",
+     "name": "true_cfg",
+     "type": "FLOAT",
+     "widget": {
+      "name": "true_cfg"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "width",
+     "name": "width",
+     "type": "INT",
+     "widget": {
+      "name": "width"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "height",
+     "name": "height",
+     "type": "INT",
+     "widget": {
+      "name": "height"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "reference_size",
+     "name": "reference_size",
+     "type": "INT",
+     "widget": {
+      "name": "reference_size"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "seed",
+     "name": "seed",
+     "type": "INT",
+     "widget": {
+      "name": "seed"
+     },
+     "link": null
+    },
+    {
+     "localized_name": "negative_prompt",
+     "name": "negative_prompt",
+     "type": "STRING",
+     "widget": {
+      "name": "negative_prompt"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "image",
+     "name": "image",
+     "type": "IMAGE",
+     "links": [
+      4
+     ]
+    },
+    {
+     "localized_name": "run_folder",
+     "name": "run_folder",
+     "type": "STRING",
+     "links": null
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LayerSwapQwenEdit"
+   },
+   "widgets_values": [
+    "Qwen-Image-Edit-2511",
+    "Put the cat from picture 1 on the sofa in picture 2, curled up asleep, keeping the room as it is",
+    0,
+    0,
+    0,
+    0,
+    1024,
+    42,
+    "randomize",
+    ""
+   ],
+   "widgets_values_named": {
+    "model": "Qwen-Image-Edit-2511",
+    "prompt": "Put the cat from picture 1 on the sofa in picture 2, curled up asleep, keeping the room as it is",
+    "steps": 0,
+    "true_cfg": 0,
+    "width": 0,
+    "height": 0,
+    "reference_size": 1024,
+    "seed": 42,
+    "negative_prompt": ""
+   }
+  },
+  {
+   "id": 5,
+   "type": "SaveImage",
+   "pos": [
+    880,
+    60
+   ],
+   "size": [
+    400,
+    440
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "inputs": [
+    {
+     "localized_name": "images",
+     "name": "images",
+     "type": "IMAGE",
+     "link": 4
+    },
+    {
+     "localized_name": "filename_prefix",
+     "name": "filename_prefix",
+     "type": "STRING",
+     "widget": {
+      "name": "filename_prefix"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "SaveImage"
+   },
+   "widgets_values": [
+    "layer-swap-qwen-edit"
+   ]
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   4,
+   0,
+   "IMAGE"
+  ],
+  [
+   2,
+   2,
+   0,
+   4,
+   1,
+   "IMAGE"
+  ],
+  [
+   3,
+   3,
+   0,
+   4,
+   3,
+   "LSH_SETTINGS"
+  ],
+  [
+   4,
+   4,
+   0,
+   5,
+   0,
+   "IMAGE"
+  ]
+ ],
+ "groups": [],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 1,
+   "offset": [
+    56,
+    92
+   ]
+  }
+ },
+ "version": 0.4
+}
