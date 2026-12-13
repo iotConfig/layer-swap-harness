@@ -321,6 +321,32 @@ def one_prompt_at_a_time(connectors):
     connectors.forward = split
 
 
+def bos_first(pipe):
+    """Start every prompt with Gemma's <bos>, as Lightricks' own pipelines do.
+
+    LTX-2.5's Gemma 4 tokenizer does not add <bos> itself, and diffusers asks
+    it to add special tokens and trusts the answer, so the prompt reached the
+    text encoder without one. Lightricks' ltx-pipelines prepend it explicitly
+    (LTXGemmaTokenizer). Without it the prompt tokens' embeddings came out
+    nearly unrelated to the reference ones (cosine ~0 per token; the padding
+    matched) and the clip lost the prompt's action: a first frame of a woman
+    who "gives the waiter a high five, then gets up and leaves" stayed seated
+    in 16 of 16 runs, and left in every run once <bos> was there."""
+    tok = pipe.tokenizer
+    if tok is None or tok.bos_token is None:
+        return
+    if tok("x", add_special_tokens=True).input_ids[:1] == [tok.bos_token_id]:
+        return  # a tokenizer that adds it already would get two
+    encode = pipe._get_gemma_prompt_embeds
+
+    def with_bos(prompt, *args, **kw):
+        prompts = [prompt] if isinstance(prompt, str) else list(prompt)
+        prompts = [p.strip() if p.strip().startswith(tok.bos_token) else tok.bos_token + p.strip() for p in prompts]
+        return encode(prompts, *args, **kw)
+
+    pipe._get_gemma_prompt_embeds = with_bos
+
+
 def image_conditions(image, last_image, strength=1.0):
     """The frame conditions: the first frame at `strength`, the last frame pinned.
 
@@ -486,6 +512,7 @@ def main():
         to_disk(getattr(pipe, name), os.path.join(off, sub), kind)
         log(f"{name}: {kind} groups on disk")
     one_prompt_at_a_time(pipe.connectors)
+    bos_first(pipe)
     for name in ("vae", "audio_vae", "vocoder"):
         getattr(pipe, name).to(device.NAME)
     pipe.vae.enable_tiling()
