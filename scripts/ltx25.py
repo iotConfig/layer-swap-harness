@@ -321,6 +321,36 @@ def one_prompt_at_a_time(connectors):
     connectors.forward = split
 
 
+def image_conditions(image, last_image, strength=1.0):
+    """The frame conditions: the first frame at `strength`, the last frame pinned.
+
+    At 1 the first frame is pinned through every step. Below it the model may
+    still move it, which is how Lightricks' two-pass recipe (and ComfyUI's i2v
+    template) starts: 0.7 on its first, half-size pass. Only the first frame
+    takes the setting; a last frame is a target and stays at full strength."""
+    if not 0 < strength <= 1:
+        raise SystemExit(f"--image-strength must be above 0 and at most 1; got {strength:g}")
+    if strength != 1 and not image:
+        raise SystemExit("--image-strength needs --image")
+    out = []
+    if image:
+        out.append(LTX2VideoCondition(frames=Image.open(image).convert("RGB"), index=0, strength=strength))
+    if last_image:
+        out.append(LTX2VideoCondition(frames=Image.open(last_image).convert("RGB"), index=-1))
+    return out
+
+
+def stochastic(scheduler):
+    """The same scheduler, sampling stochastically: each step predicts the clean
+    latent and mixes in fresh noise at the next sigma (ancestral sampling), as
+    Lightricks' distilled pipeline does on its first pass, instead of the plain
+    deterministic Euler step. Fresh noise lets a step move further from what
+    the last one settled. The pipeline gives scheduler.step no generator, so
+    that noise comes from the device's default generator: main() seeds it from
+    --seed, which keeps a seed repeatable."""
+    return FlowMatchEulerDiscreteScheduler.from_config(scheduler.config, stochastic_sampling=True)
+
+
 def enhance_child(a):
     """Runs in its own process: the enhancer generates hundreds of tokens, so
     swapping it from disk per token is hopeless, and its 10 GB will not sit on
@@ -384,6 +414,11 @@ def main():
     ap.add_argument("--prompt", required=True)
     ap.add_argument("--image", help="first frame (resized and centre-cropped to fit)")
     ap.add_argument("--last-image", help="last frame")
+    ap.add_argument("--image-strength", type=float, default=1.0,
+                    help="how firmly the first frame is held, above 0 to 1. 1 (default) pins it; Lightricks' "
+                         "two-pass recipe uses 0.7 on its first pass, which lets the model move it")
+    ap.add_argument("--stochastic", action="store_true",
+                    help="ancestral sampling: fresh noise at every step instead of the deterministic Euler step")
     ap.add_argument("--enhance", action="store_true", help="rewrite the prompt with the prompt enhancer")
     ap.add_argument("--out", default="ltx25.mp4")
     ap.add_argument("--width", type=int, default=448)
@@ -418,8 +453,7 @@ def main():
         log("enhancing the prompt in a separate process")
         prompt = enhance(a)
         log(f"enhanced prompt: {prompt}")
-    conditions = [LTX2VideoCondition(frames=Image.open(p).convert("RGB"), index=i)
-                  for p, i in ((a.image, 0), (a.last_image, -1)) if p]
+    conditions = image_conditions(a.image, a.last_image, a.image_strength)
 
     log("loading (weights are mmapped, not read)")
     # The enhancer has already run (above) and the processor only serves it.
@@ -435,6 +469,8 @@ def main():
         # (the model card's values).
         pipe.scheduler = FlowMatchEulerDiscreteScheduler.from_config(
             pipe.scheduler.config, use_dynamic_shifting=True, shift_terminal=0.1)
+    if a.stochastic:
+        pipe.scheduler = stochastic(pipe.scheduler)
     # Apple's GPU backend has no float64. The rotary position tables are built
     # in float64 and cast to float32 straight away; build them in float32.
     n = 0
@@ -469,7 +505,11 @@ def main():
         return kw
 
     log(f"generating ({cls.__name__}, {folder}, {len(conditions)} image condition(s), {total} steps, "
-        f"{per_step} transformer pass(es) per step)")
+        f"{per_step} transformer pass(es) per step"
+        + (f", first frame at strength {a.image_strength:g}" if a.image else "")
+        + (", stochastic sampling" if a.stochastic else ", Euler sampling") + ")")
+    if a.stochastic:
+        torch.manual_seed(a.seed)  # the noise each step adds comes from here: see stochastic()
     video, audio = pipe(
         **({"conditions": conditions} if conditions else {}),
         prompt=prompt, negative_prompt=DEFAULT_NEGATIVE_PROMPT,
