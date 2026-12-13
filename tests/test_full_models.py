@@ -204,3 +204,41 @@ def test_read_ahead_follows_real_offloaded_blocks_named_as_in_ltx(read_ahead, tm
     assert stats["ready"] + stats["late"] + stats["missed"] == 8       # every block load of both passes was seen
     assert stats["ready"] + stats["late"] >= 6                         # and all but the first few were read ahead
     assert torch.allclose(out.float().cpu(), expected, atol=1e-4)
+
+
+def test_the_first_frame_takes_the_strength_and_a_last_frame_stays_pinned(tmp_path):
+    from PIL import Image
+    for name in ("a.png", "b.png"):
+        Image.new("RGB", (8, 8)).save(tmp_path / name)
+    first, last = ltx25.image_conditions(str(tmp_path / "a.png"), str(tmp_path / "b.png"), 0.7)
+    assert (first.index, first.strength) == (0, 0.7)
+    assert (last.index, last.strength) == (-1, 1.0)
+    assert [c.strength for c in ltx25.image_conditions(str(tmp_path / "a.png"), None)] == [1.0]
+    assert ltx25.image_conditions(None, None) == []
+
+
+@pytest.mark.parametrize("image, strength, match", [
+    ("a.png", 0, "above 0"), ("a.png", 1.5, "at most 1"), (None, 0.7, "needs --image")])
+def test_an_image_strength_that_means_nothing_is_refused(tmp_path, image, strength, match):
+    from PIL import Image
+    Image.new("RGB", (8, 8)).save(tmp_path / "a.png")
+    with pytest.raises(SystemExit, match=match):
+        ltx25.image_conditions(str(tmp_path / image) if image else None, None, strength)
+
+
+def test_stochastic_sampling_changes_only_that_switch():
+    from diffusers import FlowMatchEulerDiscreteScheduler
+    base = FlowMatchEulerDiscreteScheduler(shift=3.0, use_dynamic_shifting=False)
+    s = ltx25.stochastic(base)
+    assert s.config.stochastic_sampling and not base.config.stochastic_sampling
+    same = lambda c: {k: v for k, v in c.items() if k != "stochastic_sampling" and not k.startswith("_")}  # noqa: E731
+    assert same(s.config) == same(base.config)
+    # it really adds noise: two steps from the same state differ unless the generator is reseeded
+    s.set_timesteps(sigmas=[1.0, 0.5, 0.0])
+    x, v = torch.zeros(1, 4), torch.ones(1, 4)
+    torch.manual_seed(1)
+    a = s.step(v, s.timesteps[0], x, return_dict=False)[0]
+    s._step_index = None
+    torch.manual_seed(1)
+    b = s.step(v, s.timesteps[0], x, return_dict=False)[0]
+    assert torch.equal(a, b) and a.abs().sum() > 0
