@@ -242,3 +242,38 @@ def test_stochastic_sampling_changes_only_that_switch():
     torch.manual_seed(1)
     b = s.step(v, s.timesteps[0], x, return_dict=False)[0]
     assert torch.equal(a, b) and a.abs().sum() > 0
+
+
+class _Tok:
+    """A tokenizer that, like Gemma 4's, may or may not add <bos> itself."""
+    bos_token, bos_token_id = "<bos>", 2
+
+    def __init__(self, adds_bos):
+        self.adds_bos = adds_bos
+
+    def __call__(self, text, add_special_tokens=True):
+        ids = [2] if self.adds_bos and add_special_tokens else []
+        return type("Enc", (), {"input_ids": ids + [7] * len(text)})()
+
+
+def _pipe(adds_bos):
+    seen = []
+    pipe = type("Pipe", (), {})()
+    pipe.tokenizer = _Tok(adds_bos)
+    pipe._get_gemma_prompt_embeds = lambda prompt, *a, **k: seen.append(prompt) or "embeds"
+    return pipe, seen
+
+
+def test_prompts_reach_gemma_after_a_bos_the_tokenizer_would_not_add():
+    pipe, seen = _pipe(adds_bos=False)
+    ltx25.bos_first(pipe)
+    assert pipe._get_gemma_prompt_embeds(" a high five ", max_sequence_length=1024) == "embeds"
+    pipe._get_gemma_prompt_embeds(["one", "<bos>two"])
+    assert seen == [["<bos>a high five"], ["<bos>one", "<bos>two"]]
+
+
+def test_a_tokenizer_that_adds_bos_is_left_alone():
+    pipe, seen = _pipe(adds_bos=True)
+    encode = pipe._get_gemma_prompt_embeds
+    ltx25.bos_first(pipe)
+    assert pipe._get_gemma_prompt_embeds is encode
