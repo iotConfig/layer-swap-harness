@@ -268,7 +268,36 @@ that is only indexed: that stays memory-mapped on the CPU and the other 5 GB
 goes on the GPU, in a separate process that exits before the pipeline loads.
 5.2 GB GPU, no swap growth.
 
-Not covered: IC-LoRA control, HDR, the two-stage upscale, the diffusion
+### Two-stage (`--two-stage`)
+
+```bash
+.venv/bin/python scripts/ltx25.py --model models/LTX-2.5-Diffusers --out clip.mp4 \
+  --two-stage --width 768 --height 512 --frames 121 --prefetch 1 --prompt "..."
+```
+
+Lightricks' distilled two-stage recipe from the model card: the 8 distilled
+steps at half the width and height, the `latent_upsampler` (x2, 4 s), then 3
+refining steps at full size (`STAGE_2_DISTILLED_SIGMA_VALUES`) starting from the
+upsampled latents. The prompt is encoded once for both calls. Width and height
+must be multiples of 64; not with `--full`. Off by default: without the flag
+output is unchanged.
+
+Measured once, the same 768x512, 121-frame clip and seed, `--prefetch 1`, idle
+Mac, drive in a 10 Gb/s USB case:
+
+| | single-stage | two-stage |
+|---|---|---|
+| total | 1,115 s | 1,039 s |
+| steps | 8 at 768x512 | 8 at 384x256 (~61 s each), then 3 at 768x512 (113-141 s each) |
+
+Only 7% faster here, because a half-size step is still a full read of the
+35 GB transformer: 61 s a step is the drive (~580 MB/s effective), not the
+compute. On a faster drive the half-size steps should shrink towards their
+compute time and the gain grow; that is not measured. The clip keeps the
+prompted action; in one test the subject finishes it about a second later
+than the single-stage clip, and one frame had a smeared hand.
+
+Not covered: IC-LoRA control, HDR, the diffusion
 decoder, the full (non-distilled) transformer, audio inputs.
 
 Audio is unverified in all clips. The small clip's track peaks at full scale
