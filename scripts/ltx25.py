@@ -182,6 +182,7 @@ group_offloading.ModuleGroup.offload_ = _offload_and_release
 from diffusers.pipelines.ltx2.utils import (
     DEFAULT_NEGATIVE_PROMPT,
     DISTILLED_SIGMA_VALUES,
+    STAGE_2_DISTILLED_SIGMA_VALUES,
     LTX2_5_I2V_DEFAULT_SYSTEM_PROMPT,
     LTX2_5_T2V_DEFAULT_SYSTEM_PROMPT,
 )
@@ -299,6 +300,50 @@ def denoise_settings(full, steps):
     if steps < 1:
         raise SystemExit("--steps must be at least 1")
     return FULL, {"num_inference_steps": steps}, steps, 3
+
+
+def two_stage_size(width, height, full):
+    """Stage 1's size for --two-stage: half of each side, which the x2 latent upsampler brings back.
+
+    Lightricks' two-stage distilled recipe (the model card's): stage 1 runs the 8 distilled sigmas at
+    half size, the upsampler doubles the latents, and stage 2 runs the last 3 sigmas at full size. Each
+    side has to stay a multiple of 32 at half size, so a multiple of 64 here."""
+    if full:
+        raise SystemExit("--two-stage is the distilled recipe; it does not combine with --full")
+    if width % 64 or height % 64:
+        raise SystemExit(f"--two-stage needs a width and height that are multiples of 64 (stage 1 runs at half "
+                         f"size, which must be a multiple of 32); got {width}x{height}")
+    return width // 2, height // 2
+
+
+def encode_once(pipe):
+    """Have the pipeline's second call reuse the first call's prompt encoding.
+
+    --two-stage calls the pipeline twice with the same prompt. Encoding it is a
+    pass through the 22 GB Gemma text encoder from disk, ~52 s on the Mac."""
+    encode, seen = pipe.encode_prompt, {}
+
+    def cached(*args, **kw):
+        if any(torch.is_tensor(v) for v in (*args, *kw.values())):
+            return encode(*args, **kw)  # given embeddings: nothing to cache
+        key = repr((args, sorted(kw.items())))
+        if key not in seen:
+            seen[key] = encode(*args, **kw)
+        return seen[key]
+
+    pipe.encode_prompt = cached
+
+
+def upsample(pipe, model, latents):
+    """Stage 1's latents doubled in width and height by the model's latent upsampler (950 MB, loaded for this only)."""
+    from diffusers import LTX2LatentUpsamplePipeline, LTX2LatentUpsamplerModel
+    up = LTX2LatentUpsamplerModel.from_pretrained(model, subfolder="latent_upsampler", dtype=torch.bfloat16)
+    up.to(device.NAME)
+    out = LTX2LatentUpsamplePipeline(vae=pipe.vae, latent_upsampler=up)(
+        latents=latents, output_type="latent", return_dict=False)[0]
+    del up
+    device.empty_cache()
+    return out
 
 
 def one_prompt_at_a_time(connectors):
@@ -456,6 +501,9 @@ def main():
                     help=f"use the full transformer ({FULL}/ in the model folder) instead of the distilled "
                          "one: a step count and guidance, three transformer passes per step")
     ap.add_argument("--steps", type=int, help=f"with --full: denoising steps (default {FULL_STEPS})")
+    ap.add_argument("--two-stage", action="store_true",
+                    help="Lightricks' two-stage distilled recipe: the 8 steps at half the size, the x2 latent "
+                         "upsampler, then 3 steps at the full size. Width and height must be multiples of 64")
     ap.add_argument("--max-swap-gb", type=float, default=6.0)
     ap.add_argument("--prefetch", type=int, default=0, metavar="N",
                     help="read the files of the next N transformer blocks while the current one "
@@ -467,6 +515,9 @@ def main():
     a = ap.parse_args()
     off = a.offload_dir or a.model.rstrip("/") + "-offload"
     folder, call, total, per_step = denoise_settings(a.full, a.steps)
+    if a.two_stage:
+        half = two_stage_size(a.width, a.height, a.full)
+        total += len(STAGE_2_DISTILLED_SIGMA_VALUES)
     if a.full and not os.path.isdir(os.path.join(a.model, FULL)):
         raise SystemExit(f"--full: no {FULL}/ in {a.model}")
     watchdog(a.max_swap_gb)
@@ -513,6 +564,8 @@ def main():
         log(f"{name}: {kind} groups on disk")
     one_prompt_at_a_time(pipe.connectors)
     bos_first(pipe)
+    if a.two_stage:
+        encode_once(pipe)
     for name in ("vae", "audio_vae", "vocoder"):
         getattr(pipe, name).to(device.NAME)
     pipe.vae.enable_tiling()
@@ -537,14 +590,19 @@ def main():
         + (", stochastic sampling" if a.stochastic else ", Euler sampling") + ")")
     if a.stochastic:
         torch.manual_seed(a.seed)  # the noise each step adds comes from here: see stochastic()
-    video, audio = pipe(
-        **({"conditions": conditions} if conditions else {}),
-        prompt=prompt, negative_prompt=DEFAULT_NEGATIVE_PROMPT,
-        width=a.width, height=a.height, num_frames=a.frames, frame_rate=a.fps,
-        **call,
-        generator=torch.Generator("cpu").manual_seed(a.seed),
-        output_type="np", return_dict=False, callback_on_step_end=on_step,
-    )
+    shared = dict(**({"conditions": conditions} if conditions else {}),
+                  prompt=prompt, negative_prompt=DEFAULT_NEGATIVE_PROMPT, num_frames=a.frames, frame_rate=a.fps,
+                  **call, generator=torch.Generator("cpu").manual_seed(a.seed),
+                  return_dict=False, callback_on_step_end=on_step)
+    if a.two_stage:
+        # One generator across both calls, so stage 2 continues the noise stream (the model card's recipe).
+        latents, audio_latents = pipe(width=half[0], height=half[1], output_type="latent", **shared)
+        log(f"stage 1 done at {half[0]}x{half[1]}; upsampling the latents x2")
+        latents = upsample(pipe, a.model, latents)
+        log(f"upsampled; stage 2 at {a.width}x{a.height}")
+        shared.update(sigmas=STAGE_2_DISTILLED_SIGMA_VALUES, latents=latents, audio_latents=audio_latents,
+                      noise_scale=STAGE_2_DISTILLED_SIGMA_VALUES[0])
+    video, audio = pipe(width=a.width, height=a.height, output_type="np", **shared)
     log("decoded; writing video")
     # Raw frames first, so an encoder problem cannot cost the whole run.
     rate = pipe.vocoder.config.output_sampling_rate

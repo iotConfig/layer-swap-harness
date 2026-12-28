@@ -277,3 +277,36 @@ def test_a_tokenizer_that_adds_bos_is_left_alone():
     encode = pipe._get_gemma_prompt_embeds
     ltx25.bos_first(pipe)
     assert pipe._get_gemma_prompt_embeds is encode
+
+
+def test_two_stage_runs_stage_one_at_half_size_and_refuses_sizes_it_cannot_halve():
+    assert ltx25.two_stage_size(768, 512, full=False) == (384, 256)
+    with pytest.raises(SystemExit, match="multiples of 64"):
+        ltx25.two_stage_size(800, 512, full=False)      # 400 is not a multiple of 32
+    with pytest.raises(SystemExit, match="--full"):
+        ltx25.two_stage_size(768, 512, full=True)
+
+
+def test_two_stage_encodes_the_prompt_once_for_both_calls():
+    calls = []
+
+    class Pipe:
+        def encode_prompt(self, prompt=None, prompt_embeds=None, **kw):
+            calls.append(prompt)
+            return (torch.full((1, 2), float(len(calls))), None, None, None)
+
+    pipe = Pipe()
+    ltx25.encode_once(pipe)
+    first = pipe.encode_prompt(prompt="a", prompt_embeds=None, device="cpu")
+    again = pipe.encode_prompt(prompt="a", prompt_embeds=None, device="cpu")
+    assert calls == ["a"] and again is first                          # stage 2 reused stage 1's encoding
+    pipe.encode_prompt(prompt="b", prompt_embeds=None, device="cpu")
+    pipe.encode_prompt(prompt="b", prompt_embeds=torch.zeros(1), device="cpu")
+    assert calls == ["a", "b", "b"]                                   # another prompt, or given embeddings: encoded
+
+
+def test_the_ltx_runner_takes_a_two_stage_option():
+    with open(ltx25.__file__) as f:
+        source = f.read()
+    assert 'ap.add_argument("--two-stage", action="store_true"' in source
+    assert "noise_scale=STAGE_2_DISTILLED_SIGMA_VALUES[0]" in source
